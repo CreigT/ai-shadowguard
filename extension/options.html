@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="styles.css" />
+    <title>AI ShadowGuard Settings</title>
+  </head>
+  <body class="asg-page">
+    <main class="asg-options">
+      <p class="asg-eyebrow">AI ShadowGuard</p>
+      <h1>Connect extension</h1>
+      <p class="asg-muted">
+        Generate an extension token from AI ShadowGuard after completing MFA, then store it here.
+      </p>
+
+      <label>
+        SaaS URL
+        <input id="baseUrl" type="url" placeholder="https://your-app.example.com" />
+      </label>
+
+      <label>
+        Extension token
+        <input id="token" type="password" placeholder="asg_ext_..." autocomplete="off" />
+      </label>
+
+      <div class="asg-actions">
+        <button id="save" type="button">Save connection</button>
+        <button id="clear" class="secondary" type="button">Disconnect</button>
+      </div>
+
+      <p id="message" class="asg-muted"></p>
+      <a id="policyLink" class="asg-policy-link" href="#" target="_blank" rel="noreferrer">
+        Open organization policy
+      </a>
+    </main>
+    <script type="module" src="dist/options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,364 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  SECURITY_ADMIN
+  MANAGER
+  EMPLOYEE
+  AUDITOR
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum PolicyStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ToolStatus {
+  APPROVED
+  RESTRICTED
+  PROHIBITED
+  UNDER_REVIEW
+  UNKNOWN
+}
+
+enum RequestStatus {
+  SUBMITTED
+  MANAGER_APPROVED
+  SECURITY_REVIEW
+  APPROVED
+  DENIED
+  NEEDS_INFO
+  CANCELLED
+}
+
+enum ScanDecision {
+  ALLOW
+  WARN
+  BLOCK
+  NEEDS_REVIEW
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  IN_PROGRESS
+  RESOLVED
+  DISMISSED
+}
+
+enum ShadowEventAction {
+  ALLOWED
+  BLOCKED
+  UPLOADED
+  DOWNLOADED
+  LOGIN
+  PASTE
+  UNKNOWN
+}
+
+enum PlanTier {
+  STARTER
+  PRO
+  ENTERPRISE
+}
+
+enum ShadowEventSource {
+  LOG_UPLOAD
+  BROWSER_EXTENSION
+  MANUAL
+  API
+}
+
+model Organization {
+  id                               String                  @id @default(cuid())
+  clerkOrgId                       String?                 @unique
+  name                             String
+  slug                             String                  @unique
+  planTier                         PlanTier                @default(STARTER)
+  allowRawEvidenceStorage          Boolean                 @default(false)
+  allowExternalAiProcessing        Boolean                 @default(false)
+  enableBrowserExtensionProtection Boolean                 @default(false)
+  createdAt                        DateTime                @default(now())
+  updatedAt                        DateTime                @updatedAt
+  memberships                      Membership[]
+  policies                         Policy[]
+  policyVersions                   PolicyVersion[]
+  aiTools                          AITool[]
+  toolRequests                     ToolRequest[]
+  scanRuns                         SensitiveScanRun[]
+  knownAiDomains                   KnownAIDomain[]
+  shadowAiEvents                   ShadowAIEvent[]
+  alerts                           Alert[]
+  auditLogs                        AuditLog[]
+  subscriptions                    Subscription[]
+  extensionTokens                  BrowserExtensionToken[]
+}
+
+model User {
+  id              String                  @id @default(cuid())
+  clerkUserId     String                  @unique
+  email           String                  @unique
+  name            String?
+  department      String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  memberships     Membership[]
+  toolRequests    ToolRequest[]           @relation("ToolRequestRequester")
+  assignedAlerts  Alert[]                 @relation("AlertAssignee")
+  auditLogs       AuditLog[]
+  extensionTokens BrowserExtensionToken[]
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  role           Role             @default(EMPLOYEE)
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@index([organizationId, role])
+}
+
+model Policy {
+  id                String          @id @default(cuid())
+  organizationId    String
+  title             String
+  status            PolicyStatus    @default(DRAFT)
+  department        String?
+  reviewCadenceDays Int             @default(180)
+  effectiveFrom     DateTime?
+  effectiveTo       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  organization      Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions          PolicyVersion[]
+
+  @@index([organizationId, status])
+}
+
+model PolicyVersion {
+  id                   String       @id @default(cuid())
+  organizationId       String
+  policyId             String
+  version              Int
+  summary              String
+  plainEnglishGuidance String
+  prohibitedDataTypes  String[]
+  rules                Json
+  createdAt            DateTime     @default(now())
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  policy               Policy       @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, version])
+  @@index([organizationId, policyId])
+}
+
+model AITool {
+  id                String          @id @default(cuid())
+  organizationId    String
+  name              String
+  vendor            String?
+  domain            String?
+  description       String?
+  status            ToolStatus      @default(UNDER_REVIEW)
+  riskLevel         RiskLevel       @default(MEDIUM)
+  riskScore         Int             @default(50)
+  approvedDataTypes String[]
+  ownerDepartment   String?
+  lastReviewedAt    DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  organization      Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requests          ToolRequest[]
+  shadowEvents      ShadowAIEvent[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, domain])
+}
+
+model ToolRequest {
+  id             String           @id @default(cuid())
+  organizationId String
+  requesterId    String
+  aiToolId       String?
+  toolName       String
+  vendor         String?
+  purpose        String
+  dataTypes      String[]
+  department     String?
+  status         RequestStatus    @default(SUBMITTED)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requester      User             @relation("ToolRequestRequester", fields: [requesterId], references: [id])
+  aiTool         AITool?          @relation(fields: [aiToolId], references: [id])
+  comments       RequestComment[]
+
+  @@index([organizationId, status])
+  @@index([requesterId])
+}
+
+model RequestComment {
+  id           String      @id @default(cuid())
+  requestId    String
+  authorUserId String?
+  body         String
+  createdAt    DateTime    @default(now())
+  request      ToolRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+}
+
+model SensitiveScanRun {
+  id                String       @id @default(cuid())
+  organizationId    String
+  userId            String?
+  sourceType        String
+  riskLevel         RiskLevel
+  riskScore         Int
+  decision          ScanDecision
+  redactedEvidence  Json
+  rawEvidenceStored Boolean      @default(false)
+  rawEvidence       String?
+  createdAt         DateTime     @default(now())
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, riskLevel])
+}
+
+model KnownAIDomain {
+  id             String          @id @default(cuid())
+  organizationId String?
+  domain         String
+  vendor         String
+  defaultStatus  ToolStatus      @default(UNKNOWN)
+  createdAt      DateTime        @default(now())
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  shadowEvents   ShadowAIEvent[]
+
+  @@unique([organizationId, domain])
+  @@index([domain])
+}
+
+model ShadowAIEvent {
+  id              String            @id @default(cuid())
+  organizationId  String
+  knownDomainId   String?
+  aiToolId        String?
+  occurredAt      DateTime
+  actorEmail      String?
+  actorDepartment String?
+  domain          String
+  action          ShadowEventAction @default(UNKNOWN)
+  source          ShadowEventSource @default(LOG_UPLOAD)
+  riskLevel       RiskLevel
+  riskScore       Int
+  rawLogRedacted  Json
+  createdAt       DateTime          @default(now())
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  knownDomain     KnownAIDomain?    @relation(fields: [knownDomainId], references: [id])
+  aiTool          AITool?           @relation(fields: [aiToolId], references: [id])
+  alerts          Alert[]
+
+  @@index([organizationId, occurredAt])
+  @@index([organizationId, domain])
+  @@index([organizationId, riskLevel])
+}
+
+model BrowserExtensionToken {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  tokenHash      String       @unique
+  label          String
+  mfaVerifiedAt  DateTime
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, userId])
+  @@index([revokedAt])
+}
+
+model Alert {
+  id             String         @id @default(cuid())
+  organizationId String
+  shadowEventId  String?
+  assigneeUserId String?
+  title          String
+  description    String
+  severity       RiskLevel
+  status         AlertStatus    @default(OPEN)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  resolvedAt     DateTime?
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  shadowEvent    ShadowAIEvent? @relation(fields: [shadowEventId], references: [id])
+  assignee       User?          @relation("AlertAssignee", fields: [assigneeUserId], references: [id])
+
+  @@index([organizationId, status])
+  @@index([organizationId, severity])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  actorUserId    String?
+  action         String
+  entityType     String
+  entityId       String?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          User?        @relation(fields: [actorUserId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entityType, entityId])
+}
+
+model Subscription {
+  id                   String       @id @default(cuid())
+  organizationId       String
+  stripeCustomerId     String       @unique
+  stripeSubscriptionId String?      @unique
+  planTier             PlanTier     @default(STARTER)
+  status               String       @default("inactive")
+  currentPeriodEnd     DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
