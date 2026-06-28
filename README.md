@@ -1,6 +1,6 @@
 # AI ShadowGuard
 
-AI ShadowGuard is a multi-tenant B2B SaaS for AI governance, sensitive-data prevention, Shadow AI detection, policy enforcement, and compliance reporting.
+AI ShadowGuard is a practical B2B cybersecurity SaaS that helps organizations safely adopt AI without the hidden risks of Shadow AI. It combines a multi-tenant web platform for policy management, tool approval workflows, sensitive-data scanning, compliance reporting, and an optional real-time browser guardrail extension.
 
 ## Local Setup
 
